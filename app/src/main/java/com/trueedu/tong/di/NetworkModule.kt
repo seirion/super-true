@@ -292,4 +292,25 @@ object NetworkModule {
         okHttpClient = okHttpClient,
         json = json,
     )
+
+    // 메리츠증권
+    @Provides
+    @Singleton
+    @MeritzOkHttp
+    fun providesMeritzOkHttpClient(
+        loggingInterceptor: HttpLoggingInterceptor,
+        chuckerInterceptor: ChuckerInterceptor,
+    ): OkHttpClient = buildOkHttpClient(loggingInterceptor, chuckerInterceptor)
+
+    @Provides
+    @Singleton
+    @MeritzRetrofitQualifier
+    fun providesMeritzRetrofit(
+        @MeritzOkHttp okHttpClient: OkHttpClient,
+        json: Json,
+    ): Retrofit = buildRetrofit(
+        baseUrl = "https://openapi.imeritz.com:9443/",
+        okHttpClient = okHttpClient,
+        json = json,
+    )
 }

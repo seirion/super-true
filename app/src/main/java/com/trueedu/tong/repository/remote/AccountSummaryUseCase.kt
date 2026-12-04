@@ -8,6 +8,7 @@ import com.trueedu.tong.repository.remote.kb.KbAccountRepository
 import com.trueedu.tong.repository.remote.kis.KisAccountRepository
 import com.trueedu.tong.repository.remote.kiwoom.KiwoomAccountRepository
 import com.trueedu.tong.repository.remote.ls.LsAccountRepository
+import com.trueedu.tong.repository.remote.meritz.MeritzAccountRepository
 import com.trueedu.tong.repository.remote.toss.TossAccountRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +27,7 @@ class AccountSummaryUseCase @Inject constructor(
     private val lsRepo: LsAccountRepository,
     private val tossRepo: TossAccountRepository,
     private val kbRepo: KbAccountRepository,
+    private val meritzRepo: MeritzAccountRepository,
 ) {
     suspend fun fetch(account: BrokerAccount): Result<AccountSummary> {
         val tokenResult = tokenManager.getValidToken(account)
@@ -40,6 +42,7 @@ class AccountSummaryUseCase @Inject constructor(
             BrokerType.LS     -> lsRepo.getAccountSummary(account, token)
             BrokerType.TOSS   -> tossRepo.getAccountSummary(account, token)
             BrokerType.KB     -> kbRepo.getAccountSummary(account)
+            BrokerType.MERITZ -> meritzRepo.getAccountSummary(account)
         }
     }
 }
