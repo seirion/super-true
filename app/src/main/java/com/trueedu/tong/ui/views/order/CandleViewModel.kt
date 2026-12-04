@@ -223,5 +223,6 @@ class CandleViewModel @Inject constructor(
         BrokerType.KIS -> candleRepo.fetchKis(account, code, period)
         BrokerType.TOSS -> candleRepo.fetchToss(account, code, period, interval)
         BrokerType.KB -> candleRepo.fetchKb(account, code, period, interval)
+        BrokerType.MERITZ -> Result.failure(UnsupportedOperationException("메리츠증권은 차트 조회를 지원하지 않습니다"))
     }
 }

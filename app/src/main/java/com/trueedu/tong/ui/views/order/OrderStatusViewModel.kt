@@ -17,6 +17,8 @@ import com.trueedu.tong.repository.remote.kb.KbOrderStatusRepository
 import com.trueedu.tong.repository.remote.kis.KisOrderStatusRepository
 import com.trueedu.tong.repository.remote.kiwoom.KiwoomOrderStatusRepository
 import com.trueedu.tong.repository.remote.ls.LsOrderStatusRepository
+import com.trueedu.tong.repository.remote.meritz.MeritzOrderRepository
+import com.trueedu.tong.repository.remote.meritz.MeritzOrderStatusRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -31,6 +33,8 @@ class OrderStatusViewModel @Inject constructor(
     private val kiwoomStatusRepo: KiwoomOrderStatusRepository,
     private val lsStatusRepo: LsOrderStatusRepository,
     private val kbStatusRepo: KbOrderStatusRepository,
+    private val meritzStatusRepo: MeritzOrderStatusRepository,
+    private val meritzOrderRepo: MeritzOrderRepository,
     private val local: Local,
 ) : ViewModel() {
 
@@ -232,6 +236,18 @@ class OrderStatusViewModel @Inject constructor(
                         filled = filledResult.getOrDefault(emptyList()),
                     )
                 }
+                BrokerType.MERITZ -> {
+                    val unfilledResult = meritzStatusRepo.getUnfilled(acc)
+                    val filledResult = meritzStatusRepo.getFilled(acc)
+                    if (unfilledResult.isFailure) {
+                        state = StatusState.Error(unfilledResult.exceptionOrNull()?.message ?: "오류")
+                        return@launch
+                    }
+                    state = StatusState.Success(
+                        unfilled = unfilledResult.getOrDefault(emptyList()),
+                        filled = filledResult.getOrDefault(emptyList()),
+                    )
+                }
                 else -> {
                     state = StatusState.Error("${acc.brokerType.displayName}은 미체결/체결 조회를 지원하지 않습니다")
                 }
@@ -248,6 +264,7 @@ class OrderStatusViewModel @Inject constructor(
                 BrokerType.KIWOOM -> kiwoomStatusRepo.cancel(acc, order.ordNo, order.code, order.stexTp)
                 BrokerType.LS -> lsStatusRepo.cancel(acc, order.ordNo, order.code)
                 BrokerType.KB -> kbStatusRepo.cancel(acc, order.ordNo, order.code)
+                BrokerType.MERITZ -> meritzOrderRepo.cancel(acc, order)
                 else -> return@launch
             }
             result
@@ -266,6 +283,7 @@ class OrderStatusViewModel @Inject constructor(
                 BrokerType.KIWOOM -> kiwoomStatusRepo.modify(acc, order.ordNo, order.code, newPrice, qty, order.stexTp)
                 BrokerType.LS -> lsStatusRepo.modify(acc, order.ordNo, order.code, newPrice, qty)
                 BrokerType.KB -> kbStatusRepo.modify(acc, order.ordNo, order.code, newPrice, order.stexTp)
+                BrokerType.MERITZ -> meritzOrderRepo.modify(acc, order, newPrice)
                 else -> return@launch
             }
             result

@@ -6,4 +6,5 @@ enum class BrokerType(val displayName: String) {
     LS("LS증권"),
     TOSS("토스증권"),
     KB("KB증권"),
+    MERITZ("메리츠증권"),
 }
