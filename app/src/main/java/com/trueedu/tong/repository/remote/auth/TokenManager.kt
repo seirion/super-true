@@ -10,6 +10,8 @@ import com.trueedu.tong.repository.remote.kb.KbAuthService
 import com.trueedu.tong.repository.remote.kis.KisAuthService
 import com.trueedu.tong.repository.remote.kiwoom.KiwoomAuthService
 import com.trueedu.tong.repository.remote.ls.LsAuthService
+import com.trueedu.tong.model.dto.meritz.MeritzFields
+import com.trueedu.tong.repository.remote.meritz.MeritzAuthService
 import com.trueedu.tong.repository.remote.toss.TossAuthService
 import retrofit2.Retrofit
 import com.trueedu.tong.utils.logD
@@ -28,6 +30,7 @@ class TokenManager @Inject constructor(
     @com.trueedu.tong.di.LsRetrofitQualifier private val lsRetrofit: Retrofit,
     @com.trueedu.tong.di.TossRetrofitQualifier private val tossRetrofit: Retrofit,
     @com.trueedu.tong.di.KbRetrofitQualifier private val kbRetrofit: Retrofit,
+    @com.trueedu.tong.di.MeritzRetrofitQualifier private val meritzRetrofit: Retrofit,
     private val credentialStorage: CredentialStorage,
 ) {
     private val kisAuthService: KisAuthService by lazy { kisRetrofit.create(KisAuthService::class.java) }
@@ -35,6 +38,7 @@ class TokenManager @Inject constructor(
     private val lsAuthService: LsAuthService by lazy { lsRetrofit.create(LsAuthService::class.java) }
     private val tossAuthService: TossAuthService by lazy { tossRetrofit.create(TossAuthService::class.java) }
     private val kbAuthService: KbAuthService by lazy { kbRetrofit.create(KbAuthService::class.java) }
+    private val meritzAuthService: MeritzAuthService by lazy { meritzRetrofit.create(MeritzAuthService::class.java) }
 
     private val bufferMs = 5 * 60 * 1000L // 만료 5분 전 갱신
 
@@ -160,6 +164,22 @@ class TokenManager @Inject constructor(
                 if (body.dataHeader.resultCode != "200") error("KB 토큰 오류: ${body.dataHeader.resultMessage}")
                 val token = body.dataBody.accessToken.ifBlank { error("KB 토큰 응답에 access_token 없음") }
                 credentialStorage.saveToken(account.id, token, System.currentTimeMillis() + body.dataBody.expiresIn * 1000L)
+                token
+            }
+
+            BrokerType.MERITZ -> {
+                val fields = mapOf(
+                    "grant_type" to "client_credentials",
+                    "client_id" to appKey,
+                    "client_secret" to appSecret,
+                    "scope" to "login",
+                )
+                val body = MeritzFields.of(meritzAuthService.getToken(fields))
+                val token = body.str("access_token").ifBlank {
+                    error("메리츠 토큰 오류: ${body.tokenErrorMessage().ifBlank { "HTTP 응답에 access_token 없음" }}")
+                }
+                val ttlSec = body.long("expires_in")?.takeIf { it > 0 } ?: 43_200L
+                credentialStorage.saveToken(account.id, token, System.currentTimeMillis() + ttlSec * 1000L)
                 token
             }
         }

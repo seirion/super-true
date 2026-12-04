@@ -90,5 +90,6 @@ class StockInfoViewModel @Inject constructor(
         BrokerType.LS -> stockInfoRepo.fetchLs(account, code)
         BrokerType.TOSS -> stockInfoRepo.fetchToss(account, code)
         BrokerType.KB -> stockInfoRepo.fetchKb(account, code)
+        BrokerType.MERITZ -> Result.failure(UnsupportedOperationException("메리츠증권은 종목정보 조회를 지원하지 않습니다"))
     }
 }

@@ -69,3 +69,11 @@ annotation class KbRetrofitQualifier
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class KbOkHttp
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MeritzRetrofitQualifier
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MeritzOkHttp

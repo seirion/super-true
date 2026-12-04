@@ -8,6 +8,7 @@ import com.trueedu.tong.repository.remote.kb.KbOrderRepository
 import com.trueedu.tong.repository.remote.kis.KisOrderRepository
 import com.trueedu.tong.repository.remote.kiwoom.KiwoomOrderRepository
 import com.trueedu.tong.repository.remote.ls.LsOrderRepository
+import com.trueedu.tong.repository.remote.meritz.MeritzOrderRepository
 import com.trueedu.tong.repository.remote.toss.TossOrderRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,6 +20,7 @@ class OrderUseCase @Inject constructor(
     private val lsRepo: LsOrderRepository,
     private val tossRepo: TossOrderRepository,
     private val kbRepo: KbOrderRepository,
+    private val meritzRepo: MeritzOrderRepository,
 ) {
     suspend fun placeOrder(account: BrokerAccount, request: OrderRequest): Result<OrderResult> =
         when (account.brokerType) {
@@ -29,5 +31,6 @@ class OrderUseCase @Inject constructor(
             BrokerType.LS -> lsRepo.placeOrder(account, request)
             BrokerType.TOSS -> tossRepo.placeOrder(account, request)
             BrokerType.KB -> kbRepo.placeOrder(account, request)
+            BrokerType.MERITZ -> meritzRepo.placeOrder(account, request)
         }
 }
