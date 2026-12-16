@@ -1,6 +1,7 @@
 package com.trueedu.tong.repository.remote.meritz
 
 import com.trueedu.tong.model.CandlePeriod
+import com.trueedu.tong.model.dto.order.ScheduleOrderRequest
 import com.trueedu.tong.model.dto.meritz.MeritzFields
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -165,6 +166,64 @@ class MeritzMappingTest {
         )
         assertEquals(7L, candles[0].volume)
         assertEquals(105.0, candles[0].close, 0.0)
+    }
+
+    @Test
+    fun `예약주문 목록은 취소된 예약을 빼고 전량 체결을 처리로 본다`() {
+        val rows = rows("""[
+            {"oder_rsev_mst_date":"20261106","oder_rsev_mst_no":10,"iscd":"A005930","iscd_name":"삼성전자",
+             "deal_cls_code":"2","odqt":5,"oder_unpr":70000,"acml_cntg_qty":0,"cncl_cls_code":"01",
+             "oder_sta_date":"20261107","oder_fin_date":"20261107"},
+            {"oder_rsev_mst_date":"20261106","oder_rsev_mst_no":11,"iscd":"A000660","iscd_name":"SK하이닉스",
+             "deal_cls_code":"1","odqt":2,"oder_unpr":500000,"acml_cntg_qty":2,"cncl_cls_code":"01",
+             "oder_sta_date":"20261107","oder_fin_date":"20261107"},
+            {"oder_rsev_mst_date":"20261106","oder_rsev_mst_no":12,"iscd":"A005930","odqt":1,"cncl_cls_code":"02"}
+        ]""")
+        val items = MeritzScheduleOrderRepository.toItems(rows)
+        assertEquals(listOf("20261106:10", "20261106:11"), items.map { it.seq })
+        assertEquals("005930", items[0].code)
+        assertTrue(items[0].isBuy)
+        assertEquals(70000L, items[0].price)
+        assertFalse(items[0].disabled)
+        assertFalse(items[1].isBuy)
+        // 전량 체결된 예약은 손댈 수 없다
+        assertTrue(items[1].disabled)
+    }
+
+    @Test
+    fun `예약 등록은 매수 매도 유형을 나누고 취소는 등록일자와 번호를 함께 보낸다`() {
+        val buy = MeritzScheduleOrderRepository.placeBody(
+            ScheduleOrderRequest(code = "A005930", isBuy = true, price = 70000, quantity = 3)
+        )
+        assertEquals("005930", buy["iscd"]!!.jsonPrimitive.content)
+        assertEquals("02", buy["adod_type_code"]!!.jsonPrimitive.content)
+        assertEquals("01", buy["oder_cls_code"]!!.jsonPrimitive.content)
+        assertEquals("1", buy["oder_rsev_cls_code"]!!.jsonPrimitive.content)
+        val sell = MeritzScheduleOrderRepository.placeBody(
+            ScheduleOrderRequest(code = "005930", isBuy = false, price = 70000, quantity = 3)
+        )
+        assertEquals("01", sell["adod_type_code"]!!.jsonPrimitive.content)
+
+        val cancel = MeritzScheduleOrderRepository.cancelBody("20261106:10", "A005930")
+        assertEquals("005930", cancel["iscd"]!!.jsonPrimitive.content)
+        assertEquals("20261106", cancel["oder_rsev_mst_date"]!!.jsonPrimitive.content)
+        assertEquals("10", cancel["oder_rsev_mst_no"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `예약 접수 응답은 경고가 있으면 오류로 본다`() {
+        val seq = MeritzScheduleOrderRepository.accepted(
+            fields("""{"data":{"warn_cls_code":"0","msg_cntt":"","oder_rsev_mst_date":"20261106","oder_rsev_mst_no":10}}""")
+        )
+        assertEquals("20261106:10", seq)
+        try {
+            MeritzScheduleOrderRepository.accepted(
+                fields("""{"data":{"warn_cls_code":"2","msg_cntt":"투자위험 종목"}}""")
+            )
+            fail("경고는 오류여야 한다")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("투자위험 종목"))
+        }
     }
 
     @Test
