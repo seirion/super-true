@@ -16,8 +16,11 @@ import retrofit2.Response
 class MeritzFields(private val obj: JsonObject) {
     fun str(key: String): String {
         val v = obj[key] as? JsonPrimitive ?: return ""
-        return if (v is JsonNull) "" else v.content.trim()
+        // 국내 시세 응답의 rsp_cd 에는 널 문자가 섞여 오므로 함께 걷어낸다
+        return if (v is JsonNull) "" else v.content.replace("\u0000", "").trim()
     }
+
+    fun has(key: String): Boolean = obj[key] != null && obj[key] !is JsonNull
 
     fun num(key: String): Double? = str(key).replace(",", "").toDoubleOrNull()
 
