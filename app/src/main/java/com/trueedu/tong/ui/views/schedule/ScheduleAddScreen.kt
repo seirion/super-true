@@ -218,13 +218,13 @@ private fun ScheduleInputBody(
         if (account != null && !vm.addSupported) {
             Text(
                 text = "${account.brokerType.displayName}은 예약주문을 지원하지 않습니다. " +
-                    "홈에서 한국투자증권 계좌를 선택해주세요.",
+                    "홈에서 한국투자증권이나 메리츠증권 계좌를 선택해주세요.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
         } else {
             Text(
-                text = "지정가로 예약되며, 예약은 30일 뒤 영업일까지 매일 장 시작 시 주문됩니다.",
+                text = vm.addNotice,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
             )

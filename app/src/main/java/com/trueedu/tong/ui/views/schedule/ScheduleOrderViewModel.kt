@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trueedu.tong.model.BrokerAccount
+import com.trueedu.tong.model.BrokerType
 import com.trueedu.tong.model.StockInfoLocal
 import com.trueedu.tong.model.dto.order.ScheduleOrderItem
 import com.trueedu.tong.model.dto.order.ScheduleOrderRequest
@@ -91,6 +92,19 @@ class ScheduleOrderViewModel @Inject constructor(
 
     /** '처리' 상태 예약을 탭했을 때 안내 */
     fun notifyDisabled() { actionMessage = "처리 완료된 예약입니다" }
+
+    /** 목록 계좌가 예약주문 정정을 지원하는지 */
+    val modifySupported: Boolean
+        get() = account?.let { scheduleOrderUseCase.supportsModify(it.brokerType) } == true
+
+    fun notifyModifyUnsupported() {
+        val name = account?.brokerType?.displayName ?: "이 증권사"
+        actionMessage = "${name}은 예약 정정을 지원하지 않습니다. 취소 후 다시 등록해 주세요"
+    }
+
+    /** 등록 화면 안내 문구 (증권사마다 예약이 나가는 방식이 다르다) */
+    val addNotice: String
+        get() = scheduleOrderUseCase.scheduleNotice(addAccount?.brokerType ?: BrokerType.KIS)
 
     // ---------------------------------------------------------------
     // 등록
@@ -205,7 +219,7 @@ class ScheduleOrderViewModel @Inject constructor(
         }
         val acc = account ?: return
         viewModelScope.launch {
-            scheduleOrderUseCase.cancel(acc, item.seq)
+            scheduleOrderUseCase.cancel(acc, item)
                 .onSuccess { actionMessage = "예약 취소 완료"; load(acc) }
                 .onFailure { actionMessage = it.message ?: "예약 취소 실패" }
         }
@@ -216,7 +230,7 @@ class ScheduleOrderViewModel @Inject constructor(
         viewModelScope.launch {
             scheduleOrderUseCase.modify(
                 acc,
-                item.seq,
+                item,
                 ScheduleOrderRequest(
                     code = item.code,
                     isBuy = item.isBuy,

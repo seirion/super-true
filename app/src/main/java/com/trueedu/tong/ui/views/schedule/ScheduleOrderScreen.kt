@@ -149,6 +149,7 @@ fun ScheduleOrderScreen(
                                         item = item,
                                         onClick = {
                                             if (item.disabled) vm.notifyDisabled()
+                                            else if (!vm.modifySupported) vm.notifyModifyUnsupported()
                                             else modifyTarget = item
                                         },
                                         onCancel = { cancelTarget = item },
