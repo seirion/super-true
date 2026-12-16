@@ -66,8 +66,8 @@ class CandleViewModel @Inject constructor(
     // 실시간 체결 가격 (KIS WebSocket)
     val realtimePrice get() = kisRealPriceManager.priceMap[currentCode]
 
-    // 키움 → LS → KIS → KB 우선순위
-    private val priority = listOf(BrokerType.KIWOOM, BrokerType.LS, BrokerType.KIS, BrokerType.KB)
+    // 키움 → LS → KIS → KB → 메리츠 우선순위
+    private val priority = listOf(BrokerType.KIWOOM, BrokerType.LS, BrokerType.KIS, BrokerType.KB, BrokerType.MERITZ)
 
     init {
         // 저장된 분봉 간격 복원
@@ -223,6 +223,6 @@ class CandleViewModel @Inject constructor(
         BrokerType.KIS -> candleRepo.fetchKis(account, code, period)
         BrokerType.TOSS -> candleRepo.fetchToss(account, code, period, interval)
         BrokerType.KB -> candleRepo.fetchKb(account, code, period, interval)
-        BrokerType.MERITZ -> Result.failure(UnsupportedOperationException("메리츠증권은 차트 조회를 지원하지 않습니다"))
+        BrokerType.MERITZ -> candleRepo.fetchMeritz(account, code, period, interval)
     }
 }

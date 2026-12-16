@@ -1,5 +1,6 @@
 package com.trueedu.tong.repository.remote.meritz
 
+import com.trueedu.tong.model.CandlePeriod
 import com.trueedu.tong.model.dto.meritz.MeritzFields
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -12,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.time.LocalDate
 
 class MeritzMappingTest {
     private fun fields(s: String) = MeritzFields(Json.parseToJsonElement(s) as JsonObject)
@@ -103,6 +105,66 @@ class MeritzMappingTest {
         assertEquals(70000L, filled[0].filledPrice)
         assertEquals(3L, filled[0].filledQty)
         assertFalse(filled[0].isBuy.not())
+    }
+
+    @Test
+    fun `시세는 전일대비부호로 등락 방향을 정한다`() {
+        val q = fields("""{"shrn_iscd":"005930","kor_isnm":"삼성전자 ","stck_prpr":71000,"prdy_vrss":1000,
+            "prdy_vrss_sign":"5","prdy_ctrt":"1.43","oprc":70000,"hprc":72000,"lprc":69000,"acml_vol":"1,234",
+            "avls":4000000,"per":"18.27","pbr":"1.87","fnaf_eps":"6564","fnaf_bps":"63997","fcam":"100",
+            "cpfn":7780,"lstn_stcn":5846278608,"stac_month":"12","52_week_hgpr":90000,"52_week_lwpr":0,
+            "mxpr":92000,"llam":50000,"frgn_ehrt":"46.71","whol_fncg_rmnd_rate":"0.40"}""")
+        val info = MeritzMarketRepository.makeStockInfo("005930", q)
+        assertEquals("삼성전자", info.name)
+        assertEquals(71000.0, info.currentPrice, 0.0)
+        assertEquals(-1000.0, info.delta, 0.0)
+        assertEquals(-1.43, info.rate, 1e-9)
+        assertEquals(1234L, info.volume)
+        assertEquals(4000000.0, info.marketCap!!, 0.0)
+        assertEquals(7780.0, info.capital!!, 0.0)
+        assertEquals(90000.0, info.week52High!!, 0.0)
+        // 값이 0 이면 비운다
+        assertNull(info.week52Low)
+        assertNull(info.roe)
+    }
+
+    @Test
+    fun `주월봉은 일봉을 묶어 만든다`() {
+        val days = rows("""[
+            {"date":"20261106","oprc":110,"hprc":130,"lprc":90,"stck_clpr":120,"acml_vol":10},
+            {"date":"20261105","oprc":100,"hprc":115,"lprc":95,"stck_clpr":105,"acml_vol":20},
+            {"date":"20261030","oprc":80,"hprc":90,"lprc":70,"stck_clpr":85,"acml_vol":30}
+        ]""")
+        val daily = MeritzMarketRepository.makeDayCandles(days, CandlePeriod.DAY)
+        assertEquals(listOf("20261106", "20261105", "20261030"), daily.map { it.datetime })
+
+        val weekly = MeritzMarketRepository.makeDayCandles(days, CandlePeriod.WEEK)
+        assertEquals(2, weekly.size)
+        assertEquals("20261105", weekly[0].datetime)
+        assertEquals(100.0, weekly[0].open, 0.0)
+        assertEquals(120.0, weekly[0].close, 0.0)
+        assertEquals(130.0, weekly[0].high, 0.0)
+        assertEquals(90.0, weekly[0].low, 0.0)
+        assertEquals(30L, weekly[0].volume)
+
+        val monthly = MeritzMarketRepository.makeDayCandles(days, CandlePeriod.MONTH)
+        assertEquals(listOf("20261105", "20261030"), monthly.map { it.datetime })
+    }
+
+    @Test
+    fun `분봉은 시각이 되올라가면 하루를 당긴다`() {
+        val minutes = rows("""[
+            {"cntg_hour":"093000","oprc":100,"hprc":110,"lprc":95,"stck_prpr":105,"cntg_vol":7},
+            {"cntg_hour":"092900","oprc":99,"hprc":101,"lprc":98,"stck_prpr":100,"cntg_vol":3},
+            {"cntg_hour":"153000","oprc":90,"hprc":92,"lprc":89,"stck_prpr":91,"cntg_vol":5}
+        ]""")
+        val candles = MeritzMarketRepository.makeMinuteCandles(minutes, LocalDate.of(2026, 11, 6))
+        assertEquals(
+            listOf("20261106093000", "20261106092900", "20261105153000"),
+            candles.map { it.datetime },
+        )
+        assertEquals(7L, candles[0].volume)
+        assertEquals(105.0, candles[0].close, 0.0)
     }
 
     @Test

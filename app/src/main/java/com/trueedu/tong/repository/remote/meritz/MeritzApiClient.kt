@@ -37,20 +37,29 @@ class MeritzApiClient @Inject constructor(
         call(account) { token -> service.post(path, headers(token), body) }
 
     /** 연속조회(tr_cont "1" + tr_cont_key)를 끝까지 따라가며 data 배열을 이어 붙인다. 같은 키가 다시 오면 멈춘다. */
-    suspend fun getPaged(account: BrokerAccount, path: String, query: Map<String, String>): Result<List<MeritzFields>> =
+    suspend fun getPaged(
+        account: BrokerAccount,
+        path: String,
+        query: Map<String, String>,
+        maxPages: Int = MAX_PAGES,
+    ): Result<List<MeritzFields>> =
         runCatching {
             val rows = mutableListOf<MeritzFields>()
             val seen = mutableSetOf<String>()
             var next = emptyMap<String, String>()
-            repeat(MAX_PAGES) {
+            repeat(maxPages) {
                 val body = get(account, path, query + next).getOrThrow()
                 rows += body.rows("data")
                 val key = body.raw("tr_cont_key")
-                if (body.str("tr_cont") != "1" || key.isBlank() || !seen.add(key)) return@runCatching rows
+                if (!hasNextPage(body) || key.isBlank() || !seen.add(key)) return@runCatching rows
                 next = mapOf("tr_cont" to "1", "tr_cont_key" to key)
             }
             rows
         }
+
+    /** 다음 페이지 신호는 계열마다 다르다. 시세는 본문 tr_cont, 계좌는 응답코드 5762 로 알린다 */
+    private fun hasNextPage(body: MeritzFields): Boolean =
+        body.str("tr_cont") == "1" || body.str("rsp_cd") == PAGE_CONTINUE_CODE
 
     private fun headers(token: String) = mapOf(
         "authorization" to "Bearer $token",
@@ -84,7 +93,8 @@ class MeritzApiClient @Inject constructor(
                 delay(RETRY_DELAY_MS)
                 continue
             }
-            if (code !in OK_CODES) {
+            // 국내 시세 계열은 rsp_cd 가 손상돼 오므로 data 가 있으면 정상으로 본다
+            if (code !in OK_CODES && !body.has("data")) {
                 val msg = body.message()
                 error(if (msg.isEmpty()) "메리츠 요청 실패: HTTP ${resp.code()}" else "메리츠 오류: $msg")
             }
@@ -123,6 +133,7 @@ class MeritzApiClient @Inject constructor(
         private const val RETRY_DELAY_MS = 250L
 
         /** 성공으로 보는 응답 코드. 0001 주문 접수, 5762 다음 페이지 있음, 5766 조회 완료, 5820·5822 자료 없음. */
+        const val PAGE_CONTINUE_CODE = "5762"
         val OK_CODES = setOf("0000", "0001", "5620", "5762", "5766", "5820", "5822")
         val TOKEN_DEAD_CODES = setOf("EGW00121", "EGW00123")
         val RATE_LIMIT_CODES = setOf("EGW00200", "EGW00201")
