@@ -41,6 +41,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.trueedu.tong.model.dto.order.PnlDateRange
@@ -270,24 +271,59 @@ internal fun PnlDateRangeRow(vm: OrderStatusViewModel) {
 @Composable
 internal fun RealizedPnlRow(item: RealizedPnlItem, showSellAmount: Boolean = false) {
     val sellAmount = item.totalSellAmount
+    val buyAmount = item.totalBuyAmount
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = item.name.ifBlank { item.code },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            if (showSellAmount && sellAmount > 0) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
-                    text = "거래액 ${NumberFormatter.formatCash(sellAmount.toDouble())}원 · ${item.sellQty}주",
+                    text = item.name.ifBlank { item.code },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (item.tradeDate.isNotBlank()) {
+                    Text(
+                        text = formatPnlDate(item.tradeDate),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (showSellAmount && buyAmount > 0L) {
+                val buyText = if (item.buyPrice > 0L) {
+                    "매입 ${NumberFormatter.formatCash(item.buyPrice.toDouble())}원 (${NumberFormatter.formatCash(buyAmount.toDouble())}원)"
+                } else {
+                    "매입 ${NumberFormatter.formatCash(buyAmount.toDouble())}원"
+                }
+                Text(
+                    text = buyText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (showSellAmount && sellAmount > 0L) {
+                val qtySuffix = if (item.sellQty > 0L) " · ${item.sellQty}주" else ""
+                val sellText = if (item.sellPrice > 0L) {
+                    "매도 ${NumberFormatter.formatCash(item.sellPrice.toDouble())}원 (${NumberFormatter.formatCash(sellAmount.toDouble())}원)$qtySuffix"
+                } else {
+                    "매도 ${NumberFormatter.formatCash(sellAmount.toDouble())}원$qtySuffix"
+                }
+                Text(
+                    text = sellText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -308,6 +344,14 @@ internal fun RealizedPnlRow(item: RealizedPnlItem, showSellAmount: Boolean = fal
                 fontWeight = FontWeight.Bold,
                 color = ChartColor.color(item.pnlAfterCost.toDouble()),
             )
+            item.returnRate?.let { rate ->
+                Text(
+                    text = NumberFormatter.formatRate(rate),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ChartColor.color(rate),
+                )
+            }
             Text(
                 text = "세전 ${NumberFormatter.formatCashWithSign(item.pnlBeforeCost.toDouble())}",
                 style = MaterialTheme.typography.labelSmall,
@@ -328,8 +372,14 @@ private fun StatusMessage(text: String) {
     }
 }
 
-internal fun formatPnlDate(raw: String): String =
-    if (raw.length == 8) "${raw.substring(0, 4)}.${raw.substring(4, 6)}.${raw.substring(6, 8)}" else raw
+internal fun formatPnlDate(raw: String): String {
+    val digits = raw.filter { it.isDigit() }
+    return if (digits.length == 8) {
+        "${digits.substring(0, 4)}.${digits.substring(4, 6)}.${digits.substring(6, 8)}"
+    } else {
+        raw
+    }
+}
 
 internal fun millisToYmd(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()

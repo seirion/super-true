@@ -66,12 +66,15 @@ data class KiwoomRealizedPnlResponse(
 
 @Serializable
 data class KiwoomRealizedPnlItem(
+    @SerialName("dt") val tradeDate: String = "",             // 일자 (yyyyMMdd)
     @SerialName("stk_cd") val code: String = "",
     @SerialName("stk_nm") val name: String = "",
     @SerialName("cntr_qty") val sellQty: String = "",         // 체결량(매도수량)
+    @SerialName("buy_uv") val buyPrice: String = "",          // 매입단가
     @SerialName("cntr_pric") val sellPrice: String = "",      // 체결가(매도단가)
     @SerialName("tdy_trde_cmsn") val fee: String = "",        // 당일매매수수료
     @SerialName("tdy_trde_tax") val tax: String = "",         // 당일매매세금
     @SerialName("tdy_sel_pl") val pnlBeforeCost: String = "", // 당일매도손익(비용전)
+    @SerialName("pl_rt") val returnRate: String = "",         // 손익률 (%)
     // 비용후 = pnlBeforeCost - fee - tax
 )

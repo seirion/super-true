@@ -3,10 +3,12 @@ package com.trueedu.tong.repository.remote.kiwoom
 import com.trueedu.tong.di.KiwoomRetrofitQualifier
 import com.trueedu.tong.model.BrokerAccount
 import com.trueedu.tong.model.dto.kiwoom.KiwoomFilledOrder
+import com.trueedu.tong.model.dto.kiwoom.KiwoomRealizedPnlItem
 import com.trueedu.tong.model.dto.kiwoom.KiwoomUnfilledOrder
 import com.trueedu.tong.model.dto.order.OrderResult
 import com.trueedu.tong.model.dto.order.RealizedPnlItem
 import com.trueedu.tong.model.dto.order.RealizedPnlSummary
+import com.trueedu.tong.model.dto.order.calcRealizedReturnRate
 import com.trueedu.tong.repository.local.CredentialStorage
 import com.trueedu.tong.repository.remote.auth.TokenManager
 import retrofit2.Retrofit
@@ -88,21 +90,7 @@ class KiwoomOrderStatusRepository @Inject constructor(
             }.getOrNull() ?: continue
             if (b.returnCode != 0) continue  // 해당 구간 오류 시 스킵
 
-            b.items.mapTo(allItems) { o ->
-                val fee = o.fee.toLongOrNull() ?: 0L
-                val tax = o.tax.toLongOrNull() ?: 0L
-                val pnlBefore = o.pnlBeforeCost.replace(",", "").toDoubleOrNull()?.toLong() ?: 0L
-                RealizedPnlItem(
-                    code = o.code.removePrefix("A"),
-                    name = o.name,
-                    sellQty = o.sellQty.toLongOrNull() ?: 0L,
-                    sellPrice = o.sellPrice.replace(",", "").toDoubleOrNull()?.toLong() ?: 0L,
-                    fee = fee,
-                    tax = tax,
-                    pnlBeforeCost = pnlBefore,
-                    pnlAfterCost = pnlBefore - fee - tax,
-                )
-            }
+            b.items.mapTo(allItems) { it.toRealizedPnlItem() }
         }
 
         RealizedPnlSummary(
@@ -146,3 +134,48 @@ class KiwoomOrderStatusRepository @Inject constructor(
         OrderResult(success = true, ordNo = b.ordNo, message = b.returnMsg)
     }
 }
+
+internal fun KiwoomRealizedPnlItem.toRealizedPnlItem(): RealizedPnlItem {
+    val feeVal = fee.parseKiwoomLong()
+    val taxVal = tax.parseKiwoomLong()
+    val pnlBefore = pnlBeforeCost.parseKiwoomLong()
+    val pnlAfter = pnlBefore - feeVal - taxVal
+    val sellQtyVal = sellQty.parseKiwoomLong()
+    val sellPriceVal = sellPrice.parseKiwoomLong()
+    val totalSellAmount = sellQtyVal * sellPriceVal
+    val parsedBuyPrice = buyPrice.parseKiwoomLong()
+    val totalBuyAmount = when {
+        parsedBuyPrice > 0L && sellQtyVal > 0L -> parsedBuyPrice * sellQtyVal
+        totalSellAmount > 0L -> (totalSellAmount - pnlBefore).coerceAtLeast(0L)
+        else -> 0L
+    }
+    val resolvedBuyPrice = when {
+        parsedBuyPrice > 0L -> parsedBuyPrice
+        totalBuyAmount > 0L && sellQtyVal > 0L -> totalBuyAmount / sellQtyVal
+        else -> 0L
+    }
+    val apiRate = returnRate.parseKiwoomDouble()
+    val resolvedReturnRate = calcRealizedReturnRate(pnlAfter, totalBuyAmount) ?: apiRate
+
+    return RealizedPnlItem(
+        code = code.removePrefix("A"),
+        name = name,
+        tradeDate = tradeDate.trim(),
+        sellQty = sellQtyVal,
+        sellPrice = sellPriceVal,
+        buyPrice = resolvedBuyPrice,
+        fee = feeVal,
+        tax = taxVal,
+        pnlBeforeCost = pnlBefore,
+        pnlAfterCost = pnlAfter,
+        totalSellAmount = totalSellAmount,
+        totalBuyAmount = totalBuyAmount,
+        returnRate = resolvedReturnRate,
+    )
+}
+
+private fun String.parseKiwoomLong(): Long =
+    trim().replace(",", "").replace("+", "").toDoubleOrNull()?.toLong() ?: 0L
+
+private fun String.parseKiwoomDouble(): Double? =
+    trim().replace(",", "").replace("+", "").takeIf { it.isNotEmpty() }?.toDoubleOrNull()
