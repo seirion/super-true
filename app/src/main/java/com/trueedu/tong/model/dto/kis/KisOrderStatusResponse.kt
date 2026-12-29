@@ -65,11 +65,17 @@ data class KisRealizedPnlResponse(
 
 @Serializable
 data class KisRealizedPnlItem(
+    @SerialName("trad_dt") val tradeDate: String = "",       // 매매일자 (yyyyMMdd)
     @SerialName("pdno") val code: String = "",
     @SerialName("prdt_name") val name: String = "",
     @SerialName("sll_qty") val sellQty: String = "",        // 매도수량
     @SerialName("sll_pric") val sellPrice: String = "",     // 매도단가
     @SerialName("sll_amt") val sellAmt: String = "",        // 매도총액
+    @SerialName("pchs_unpr") val pchsUnpr: String = "",     // 매입단가
+    @SerialName("buy_pric") val buyPrice: String = "",      // 매수단가 (예비)
+    @SerialName("buy_amt") val buyAmt: String = "",         // 매수금액
+    @SerialName("pfls_rt") val pflsRt: String = "",         // 손익률 (%)
+    @SerialName("erng_rt") val erngRt: String = "",         // 수익률 (예비)
     @SerialName("fee") val fee: String = "",                // 수수료
     @SerialName("tl_tax") val tax: String = "",             // 세금(제세금 합계)
     @SerialName("rlzt_pfls") val pnlBeforeCost: String = "", // 실현손익(비용전)

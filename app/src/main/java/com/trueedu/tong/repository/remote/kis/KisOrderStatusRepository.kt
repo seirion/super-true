@@ -4,10 +4,12 @@ import com.trueedu.tong.utils.kisOrdDvsn
 import com.trueedu.tong.di.KisRetrofitQualifier
 import com.trueedu.tong.model.BrokerAccount
 import com.trueedu.tong.model.dto.kis.KisFilledOrder
+import com.trueedu.tong.model.dto.kis.KisRealizedPnlItem
 import com.trueedu.tong.model.dto.kis.KisUnfilledOrder
 import com.trueedu.tong.model.dto.order.OrderResult
 import com.trueedu.tong.model.dto.order.RealizedPnlItem
 import com.trueedu.tong.model.dto.order.RealizedPnlSummary
+import com.trueedu.tong.model.dto.order.calcRealizedReturnRate
 import com.trueedu.tong.repository.local.CredentialStorage
 import com.trueedu.tong.repository.remote.auth.TokenManager
 import retrofit2.Retrofit
@@ -118,24 +120,7 @@ class KisOrderStatusRepository @Inject constructor(
             val body = resp.body() ?: break
             if (body.rtCd != "0") error("실현손익 조회 오류: ${body.msg1}")
 
-            body.items.mapTo(allItems) { o ->
-                val fee = o.fee.toLongOrNull() ?: 0L
-                val tax = o.tax.toLongOrNull() ?: 0L
-                val pnlBefore = o.pnlBeforeCost.toLongOrNull() ?: 0L
-                val sellQty = o.sellQty.toLongOrNull() ?: 0L
-                val sellAmt = o.sellAmt.toLongOrNull() ?: 0L
-                val sellPrice = if (sellQty > 0) sellAmt / sellQty else o.sellPrice.toLongOrNull() ?: 0L
-                RealizedPnlItem(
-                    code = o.code,
-                    name = o.name,
-                    sellQty = sellQty,
-                    sellPrice = sellPrice,
-                    fee = fee,
-                    tax = tax,
-                    pnlBeforeCost = pnlBefore,
-                    pnlAfterCost = pnlBefore - fee - tax,
-                )
-            }
+            body.items.mapTo(allItems) { it.toRealizedPnlItem() }
 
             // 응답 헤더 tr_cont: "M"=다음 페이지, 그 외=마지막
             val trCont = resp.headers()["tr_cont"]?.trim() ?: ""
@@ -210,3 +195,58 @@ class KisOrderStatusRepository @Inject constructor(
         OrderResult(success = true, ordNo = b.output?.odno ?: "", message = b.msg1)
     }
 }
+
+internal fun KisRealizedPnlItem.toRealizedPnlItem(): RealizedPnlItem {
+    val feeVal = fee.parseKisLong()
+    val taxVal = tax.parseKisLong()
+    val pnlBefore = pnlBeforeCost.parseKisLong()
+    val pnlAfter = pnlBefore - feeVal - taxVal
+    val sellQtyVal = sellQty.parseKisLong()
+    val sellAmtRaw = sellAmt.parseKisLong()
+    val sellPriceVal = if (sellQtyVal > 0L && sellAmtRaw > 0L) {
+        sellAmtRaw / sellQtyVal
+    } else {
+        sellPrice.parseKisLong()
+    }
+    val totalSellAmount = if (sellAmtRaw > 0L) sellAmtRaw else sellQtyVal * sellPriceVal
+
+    val parsedBuyPrice = pchsUnpr.parseKisLong().takeIf { it > 0L }
+        ?: buyPrice.parseKisLong().takeIf { it > 0L }
+        ?: 0L
+    val parsedBuyAmt = buyAmt.parseKisLong().takeIf { it > 0L } ?: 0L
+    // TTTC8715R 의 buy_amt 는 당일 매수총액일 수 있으므로, 매도분 매입원가는 (매도총액 - 비용전 손익)을 우선 사용
+    val totalBuyAmount = when {
+        totalSellAmount > 0L -> (totalSellAmount - pnlBefore).coerceAtLeast(0L)
+        parsedBuyPrice > 0L && sellQtyVal > 0L -> parsedBuyPrice * sellQtyVal
+        else -> parsedBuyAmt
+    }
+    val resolvedBuyPrice = when {
+        parsedBuyPrice > 0L -> parsedBuyPrice
+        totalBuyAmount > 0L && sellQtyVal > 0L -> totalBuyAmount / sellQtyVal
+        else -> 0L
+    }
+    val apiRate = pflsRt.parseKisDouble() ?: erngRt.parseKisDouble()
+    val resolvedReturnRate = calcRealizedReturnRate(pnlAfter, totalBuyAmount) ?: apiRate
+
+    return RealizedPnlItem(
+        code = code,
+        name = name,
+        tradeDate = tradeDate.trim(),
+        sellQty = sellQtyVal,
+        sellPrice = sellPriceVal,
+        buyPrice = resolvedBuyPrice,
+        fee = feeVal,
+        tax = taxVal,
+        pnlBeforeCost = pnlBefore,
+        pnlAfterCost = pnlAfter,
+        totalSellAmount = totalSellAmount,
+        totalBuyAmount = totalBuyAmount,
+        returnRate = resolvedReturnRate,
+    )
+}
+
+private fun String.parseKisLong(): Long =
+    trim().replace(",", "").replace("+", "").toDoubleOrNull()?.toLong() ?: 0L
+
+private fun String.parseKisDouble(): Double? =
+    trim().replace(",", "").replace("+", "").takeIf { it.isNotEmpty() }?.toDoubleOrNull()
